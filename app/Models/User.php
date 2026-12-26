@@ -80,4 +80,9 @@ class User extends Authenticatable
     {
         return $this->hasOne(Profile::class);
     }
+
+    public function emailOtps()
+    {
+        return $this->hasMany(EmailOtp::class);
+    }
 }
