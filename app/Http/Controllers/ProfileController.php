@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\UpdateProfileRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -17,19 +18,19 @@ class ProfileController extends Controller
             'name' => $user->name,
             'phone' => $user->phone,
             'location' => $user->location,
-            'image' => $profile?->image,
-            'email' => $profile?->email
+            'email' => $user?->email,
+            'image' => $profile->image
+                ? asset('storage/' . $profile->image)
+                : null
         ], 200);
     }
 
-    public function updateProfile(Request $request)
+    public function updateProfile(UpdateProfileRequest $request)
     {
-        $user = Auth::user();
+        /** @var \App\Models\User $user */
+        $user = Auth::user();        
         $profile = $user->profile;
-        $validated_data = $request->validate([
-            'image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
-            'email' => 'nullable|email|max:255|unique:profiles,email,' . $profile->id
-        ]);
+        $validated_data = $request->validated();
 
         if($request->hasFile('image'))
         {
@@ -43,12 +44,21 @@ class ProfileController extends Controller
             $profile->image = $validated_data['image'];
         }
 
-        $profile->fill($validated_data);
+        $user->fill(collect($validated_data)->except('image')->toArray());
+        $user->save();
         $profile->save();
 
         return response()->json([
             'message' => 'Profile updated successfully.',
-            'profile' => $profile
+            'user' => [
+                'name' => $user->name,
+                'phone' => $user->phone,
+                'email' => $user->email,
+                'location' => $user->location,
+                'image' => $profile->image
+                    ? asset('storage/' . $profile->image)
+                    : null
+            ]
         ], 200);
     }
 }

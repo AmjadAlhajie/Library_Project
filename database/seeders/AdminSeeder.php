@@ -15,7 +15,7 @@ class AdminSeeder extends Seeder
     {
         User::create([
             'name' => 'admin',
-            'phone' => '123456789',
+            'phone' => '0923456789',
             'password' => '12341234',
             'location' => 'damascus',
             'role' => 'admin'

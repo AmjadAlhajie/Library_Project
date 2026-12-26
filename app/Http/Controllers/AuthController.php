@@ -16,13 +16,12 @@ class AuthController extends Controller
         $user=User::create([
             'name' => $request->name,
             'phone' => $request->phone,
+            'email' => $request->email,
             'password' => Hash::make($request->password),
             'location' => $request->location
         ]);
 
-        $user->profile()->create([
-            'email' => $request->email
-        ]);
+        $user->profile()->create();
         $user->cart()->create();
         $user->wallet()->create([
             'balance'    => 0,

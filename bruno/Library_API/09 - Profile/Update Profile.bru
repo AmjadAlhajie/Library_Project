@@ -6,7 +6,7 @@ meta {
 
 post {
   url: {{baseUrl}}/profile
-  body: json
+  body: multipartForm
   auth: bearer
 }
 
@@ -20,8 +20,16 @@ auth:bearer {
 
 body:json {
   {
-    "email": "ahmad@gmail.com"
+    "name": "Ahmad",
+    "location": "Damascus - Mazzeh"
   }
+  
+}
+
+body:multipart-form {
+  name: Ahmad
+  location: Damascus - Mazzeh
+  image: @file(C:\Users\amany\OneDrive\Bilder\download (6).jpg) @contentType(image/jpeg)
 }
 
 settings {
