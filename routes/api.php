@@ -51,7 +51,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/device-tokens', [DeviceTokenController::class, 'store']);
 });
 
-// Customer routes (Cart, Checkout, Wallet, Favorites)
+// Customer routes (Cart, Checkout, Wallet, Favorites, Profile, OTP)
 Route::middleware(['auth:sanctum', 'AuthCustomer'])->group(function () {
     Route::prefix('cart')->group(function () {
         Route::get('/', [CartController::class, 'index']);
@@ -72,4 +72,11 @@ Route::middleware(['auth:sanctum', 'AuthCustomer'])->group(function () {
 
     Route::get('/profile', [ProfileController::class, 'showMyProfile']);
     Route::post('/profile', [ProfileController::class, 'updateProfile']);
+
+    Route::post('/send-otp', [AuthController::class, 'sendOtp']);
+    Route::post('/verify-otp', [AuthController::class, 'verifyOtp']);
 });
+
+Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
+Route::post('/verify-reset-otp', [AuthController::class, 'verifyResetOtp']);
+Route::post('/reset-password', [AuthController::class, 'resetPassword']);

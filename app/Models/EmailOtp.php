@@ -17,8 +17,8 @@ class EmailOtp extends Model
     ];
 
     protected $casts = [
-        'expires_at',
-        'used_at'
+        'expires_at' => 'datetime',
+        'used_at' => 'datetime'
     ];
 
     public function user()
