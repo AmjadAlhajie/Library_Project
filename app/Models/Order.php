@@ -8,7 +8,6 @@ class Order extends Model
 {
     protected $fillable = [
         'user_id',
-        'location',
         'total_price',
         'borrowing_status',
         'payment_status',

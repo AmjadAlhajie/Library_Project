@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,22 +16,8 @@ class AdminWebMiddleware
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (!Auth::check()) {
+        if (!Auth::guard('admin')->check()) {
             return redirect()->route('admin.login');
-        }
-
-        /** @var User $user */
-        $user = Auth::user();
-
-        if ($user->role !== 'admin') {
-            $userName = $user->name;
-            Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
-
-            return response()->view('admin.mobile-only', [
-                'userName' => $userName,
-            ], 403);
         }
 
         return $next($request);

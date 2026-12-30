@@ -53,4 +53,11 @@ class NotificationController extends Controller
             'updated_count' => $updatedCount,
         ], 200);
     }
+
+    public function unreadCount(Request $request)
+    {
+        return response()->json([
+            'unread_count' => $request->user()->unreadNotifications()->count(),
+        ], 200);
+    }
 }

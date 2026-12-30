@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreBookRequest;
 use App\Models\Book;
 use App\Models\Category;
+use App\Models\User;
+use App\Notifications\SystemNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
@@ -22,6 +24,19 @@ class BookController extends Controller
 
         $book = Book::create($data);
         $book->categories()->syncWithoutDetaching($categoryIds);
+
+        User::query()->select('id')->chunkById(100, function ($users) use ($book) {
+            foreach ($users as $user) {
+                $user->notify(new SystemNotification(
+                    title: 'New book added',
+                    body: $book->title . ' was added to the library.',
+                    data: [
+                        'type' => 'new_book',
+                        'book_id' => (string) $book->id,
+                    ],
+                ));
+            }
+        });
 
         return redirect()->route('admin.dashboard')->with('success', 'Book added successfully.');
     }
@@ -50,6 +65,53 @@ class BookController extends Controller
 
         return response()->json([
             'books' => $books,
+        ], 200);
+    }
+
+    public function search(Request $request)
+    {
+        $validated = $request->validate([
+            'q' => 'nullable|string|max:255',
+            'title' => 'nullable|string|max:255',
+            'author' => 'nullable|string|max:255',
+            'category' => 'nullable|string|max:255',
+            'id' => 'nullable|integer|min:1',
+        ]);
+
+        $query = Book::with('categories');
+
+        if (!empty($validated['id'])) {
+            $query->whereKey((int) $validated['id']);
+        }
+
+        if (!empty($validated['q'])) {
+            $term = trim($validated['q']);
+            $query->where(function ($builder) use ($term) {
+                $builder->where('title', 'like', "%{$term}%")
+                    ->orWhere('author', 'like', "%{$term}%")
+                    ->orWhere('id', $term)
+                    ->orWhereHas('categories', function ($categoryQuery) use ($term) {
+                        $categoryQuery->where('name', 'like', "%{$term}%");
+                    });
+            });
+        }
+
+        if (!empty($validated['title'])) {
+            $query->where('title', 'like', '%' . trim($validated['title']) . '%');
+        }
+
+        if (!empty($validated['author'])) {
+            $query->where('author', 'like', '%' . trim($validated['author']) . '%');
+        }
+
+        if (!empty($validated['category'])) {
+            $query->whereHas('categories', function ($categoryQuery) use ($validated) {
+                $categoryQuery->where('name', 'like', '%' . trim($validated['category']) . '%');
+            });
+        }
+
+        return response()->json([
+            'books' => $query->orderBy('title')->get(),
         ], 200);
     }
 
@@ -105,7 +167,14 @@ class BookController extends Controller
         $book->fill($validated_data);
 
         $book->save();
+        $categoryIds = $request->input('category_ids');
+        if (is_array($categoryIds)) {
+            $book->categories()->sync($categoryIds);
+        }
 
+        if (!$request->expectsJson()) {
+            return redirect()->route('admin.dashboard')->with('success', 'Book updated successfully.');
+        }
         return response()->json([
             'message' => 'Book updated successfully.',
             'book' => $book
@@ -118,6 +187,9 @@ class BookController extends Controller
         
         $book->delete();
 
+        if (!request()->expectsJson()) {
+            return redirect()->route('admin.dashboard')->with('success', 'Book deleted successfully.');
+        }
         return response()->json([
             'message' => 'Book deleted successfully'
         ], 200);

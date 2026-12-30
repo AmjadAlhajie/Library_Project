@@ -19,8 +19,7 @@ class AuthCustomer
         /** @var User|null $user */
         $user = $request->user();
 
-        if ($user?->role !== 'customer')
-        {
+        if (!($user instanceof User)) {
             return response()->json([
                 'message' => 'Unauthorized access'
             ], 403);

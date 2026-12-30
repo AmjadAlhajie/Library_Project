@@ -14,7 +14,7 @@ class OrderWithoutPaymentMethodTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_order_confirmation_does_not_require_a_payment_method(): void
+    public function test_order_confirmation_creates_a_pending_borrowing_request(): void
     {
         Notification::fake();
         Bus::fake();
@@ -26,8 +26,6 @@ class OrderWithoutPaymentMethodTest extends TestCase
             'name' => 'Customer',
             'phone' => '0999000000',
             'password' => 'password123',
-            'location' => 'Damascus',
-            'role' => 'customer',
         ]);
         $wallet = $user->wallet()->create(['balance' => 100]);
         $cart = $user->cart()->create();
@@ -46,9 +44,8 @@ class OrderWithoutPaymentMethodTest extends TestCase
         $response = $this->actingAs($user)->postJson('/api/confirmOrder', []);
 
         $response->assertOk()->assertJsonPath('payment_status', 'pending');
-        $this->assertArrayNotHasKey('pay_method', $response->json());
+        $this->assertArrayNotHasKey('payment_method', $response->json());
         $this->assertEquals(100, $wallet->fresh()->balance);
         $this->assertDatabaseCount('orders', 1);
     }
-
 }

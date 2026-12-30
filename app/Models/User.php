@@ -22,9 +22,9 @@ class User extends Authenticatable
     protected $fillable = [
         'name',
         'phone',
+        'email',
+        'email_verified_at',
         'password',
-        'location',
-        'role',
     ];
 
     /**
@@ -70,13 +70,13 @@ class User extends Authenticatable
             ->withTimestamps();
     }
 
-    public function deviceTokens()
-    {
-        return $this->hasMany(DeviceToken::class);
-    }
-
     public function profile()
     {
         return $this->hasOne(Profile::class);
+    }
+
+    public function emailOtp()
+    {
+        return $this->hasOne(EmailOtp::class);
     }
 }

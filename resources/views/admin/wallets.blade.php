@@ -213,25 +213,16 @@
         </a>
 
         <div class="sidebar-section-title">Orders &amp; Finance</div>
-        <a href="#" class="nav-item">
+        <a href="{{ route('admin.orders.index') }}" class="nav-item">
             <span class="nav-left"><span>📦</span><span>Borrow Orders</span></span>
-            <span class="badge-soon">Soon</span>
         </a>
         <a href="{{ route('admin.wallets') }}" class="nav-item active">
             <span class="nav-left"><span>💳</span><span>Payments &amp; Wallets</span></span>
         </a>
 
         <div class="sidebar-section-title">Extra Features</div>
-        <a href="#" class="nav-item">
-            <span class="nav-left"><span>🔔</span><span>Notifications</span></span>
-            <span class="badge-soon">Soon</span>
-        </a>
         <a href="{{ route('admin.reports') }}" class="nav-item">
             <span class="nav-left"><span>📊</span><span>Reports</span></span>
-        </a>
-        <a href="#" class="nav-item">
-            <span class="nav-left"><span>🌐</span><span>Language (EN / AR)</span></span>
-            <span class="badge-soon">LTR</span>
         </a>
     </aside>
 
@@ -277,7 +268,6 @@
                                     <th>#</th>
                                     <th>User Name</th>
                                     <th>Phone</th>
-                                    <th>Location</th>
                                     <th>Balance</th>
                                     <th>Deposit Money</th>
                                 </tr>
@@ -288,7 +278,6 @@
                                         <td>{{ $user->id }}</td>
                                         <td><strong>{{ $user->name }}</strong></td>
                                         <td>{{ $user->phone }}</td>
-                                        <td>{{ $user->location }}</td>
                                         <td>
                                             <span class="balance-badge">
                                                 ${{ number_format((float) ($user->wallet?->balance ?? 0), 2) }}

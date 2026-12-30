@@ -2,9 +2,11 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\Admin;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
+use function Laravel\Prompts\password;
+use function Laravel\Prompts\text;
 
 class AdminSeeder extends Seeder
 {
@@ -13,12 +15,18 @@ class AdminSeeder extends Seeder
      */
     public function run(): void
     {
-        User::create([
-            'name' => 'admin',
-            'phone' => '123456789',
-            'password' => '12341234',
-            'location' => 'damascus',
-            'role' => 'admin'
+        $name = text('Admin name', required: true);
+        $phone = text('Unique admin phone', required: true);
+        $adminPassword = password('Admin password', required: true);
+
+        if (Admin::query()->where('phone', $phone)->exists()) {
+            throw new \RuntimeException('An admin already uses this phone number. No account was changed.');
+        }
+
+        Admin::create([
+            'name' => $name,
+            'phone' => $phone,
+            'password' => Hash::make($adminPassword),
         ]);
     }
 }

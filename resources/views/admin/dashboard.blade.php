@@ -634,25 +634,19 @@
         </a>
 
         <div class="sidebar-section-title">Orders &amp; Finance</div>
-        <a href="#" class="nav-item">
+        <a href="{{ route('admin.orders.index') }}" class="nav-item">
             <span class="nav-left"><span>📦</span><span>Borrow Orders</span></span>
-            <span class="badge-soon">Soon</span>
         </a>
         <a href="{{ route('admin.wallets') }}" class="nav-item">
             <span class="nav-left"><span>💳</span><span>Payments &amp; Wallets</span></span>
         </a>
 
         <div class="sidebar-section-title">Extra Features</div>
-        <a href="#" class="nav-item">
-            <span class="nav-left"><span>🔔</span><span>Notifications</span></span>
-            <span class="badge-soon">Soon</span>
+        <a href="{{ route('admin.reports') }}" class="nav-item">
+            <span class="nav-left"><span>🔔</span><span>Reports</span></span>
         </a>
         <a href="{{ route('admin.reports') }}" class="nav-item">
             <span class="nav-left"><span>📊</span><span>Reports</span></span>
-        </a>
-        <a href="#" class="nav-item">
-            <span class="nav-left"><span>🌐</span><span>Language (EN / AR)</span></span>
-            <span class="badge-soon">LTR</span>
         </a>
     </aside>
 
@@ -756,6 +750,7 @@
                                 <th>Available Qty</th>
                                 <th>Price</th>
                                 <th>Description</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody id="booksTableBody">
@@ -804,6 +799,14 @@
                                     <td>{{ number_format($book->price, 2) }}</td>
                                     <td class="description-cell">
                                         {{ \Illuminate\Support\Str::limit($book->description, 85) }}
+                                    </td>
+                                    <td>
+                                        <a href="{{ route('admin.books.edit', $book->id) }}" style="color:#2563eb;text-decoration:none;margin-right:8px;">Edit</a>
+                                        <form method="POST" action="{{ route('admin.books.destroy', $book->id) }}" style="display:inline;" onsubmit="return confirm('Delete this book?');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" style="border:0;background:none;color:#dc2626;cursor:pointer;padding:0;">Delete</button>
+                                        </form>
                                     </td>
                                 </tr>
                             @empty

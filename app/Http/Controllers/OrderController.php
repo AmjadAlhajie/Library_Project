@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\NotificationJob;
+use App\Models\Admin;
 use App\Models\Book;
 use App\Models\Order;
 use App\Models\User;
@@ -15,6 +15,68 @@ use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
+    public function adminIndex(Request $request)
+    {
+        $query = Order::with(['user:id,name,phone,email', 'books']);
+
+        if ($request->filled('search')) {
+            $search = trim((string) $request->string('search'));
+            $query->where(function ($builder) use ($search) {
+                $builder->whereKey($search)
+                    ->orWhereHas('user', function ($userQuery) use ($search) {
+                        $userQuery->where('name', 'like', "%{$search}%")
+                            ->orWhere('phone', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('books', function ($bookQuery) use ($search) {
+                        $bookQuery->where('title', 'like', "%{$search}%")
+                            ->orWhere('author', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        if ($request->filled('borrowing_status')) {
+            $query->where('borrowing_status', $request->string('borrowing_status')->toString());
+        }
+
+        if ($request->filled('payment_status')) {
+            $query->where('payment_status', $request->string('payment_status')->toString());
+        }
+
+        $orders = $query->latest()->paginate(15)->withQueryString();
+
+        return view('admin.orders', compact('orders'));
+    }
+
+    public function adminShow(int $id)
+    {
+        $order = Order::with(['user:id,name,phone,email', 'books'])->findOrFail($id);
+        return view('admin.order-details', compact('order'));
+    }
+
+    public function adminUpdate(Request $request, int $id)
+    {
+        $validated = $request->validate([
+            'borrowing_status' => 'sometimes|in:preparing,sent,received',
+            'payment_status' => 'sometimes|in:pending,paid',
+        ]);
+
+        if (empty($validated)) {
+            return back()->withErrors(['status' => 'Please select a status to update.']);
+        }
+
+        $response = $this->updateOrderStatus($request, $id);
+        $data = $response->getData(true);
+        if ($response->getStatusCode() !== 200) {
+            $message = $data['message'] ?? 'The order status could not be updated.';
+            return back()->withErrors(['status' => $message]);
+        }
+
+        return redirect()
+            ->route('admin.orders.show', $id)
+            ->with('success', 'Borrowing order updated successfully.');
+    }
+
     public function getUserOrders()
     {
         /** @var User $user */
@@ -28,10 +90,6 @@ class OrderController extends Controller
 
     public function confirmOrder(Request $request)
     {
-        $validated = $request->validate([
-            'location'   => 'nullable|string|max:255',
-        ]);
-
         /** @var User $user */
         $user = Auth::user();
         $cart = $user->cart;
@@ -42,9 +100,7 @@ class OrderController extends Controller
             ], 404);
         }
 
-        $location = $validated['location'] ?? $user->location;
-
-        $order = DB::transaction(function () use ($user, $cart, $location) {
+        $order = DB::transaction(function () use ($user, $cart) {
             $order_books = $cart->books()->lockForUpdate()->get();
 
             if ($order_books->isEmpty()) {
@@ -81,7 +137,6 @@ class OrderController extends Controller
 
             $order = Order::create([
                 'user_id'          => $user->id,
-                'location'         => $location,
                 'total_price'      => $total_price,
                 'borrowing_status' => 'preparing',
                 'payment_status'   => 'pending',
@@ -129,14 +184,7 @@ class OrderController extends Controller
             data: $data
         ));
 
-        NotificationJob::dispatch(
-            $user->id,
-            $user_title,
-            $user_body,
-            $data
-        );
-
-        $admin = User::where('role','admin')->first();
+        $admin = Admin::first();
 
         if($admin)
         {
@@ -153,13 +201,6 @@ class OrderController extends Controller
                 data: $admin_data
             ));
 
-            NotificationJob::dispatch(
-                $admin->id,
-                $title,
-                $body,
-                $admin_data
-            );
-
         }
 
         return response()->json($order->load('books'), 200);
@@ -167,7 +208,7 @@ class OrderController extends Controller
 
     public function getAllOrders()
     {
-        $orders = Order::with(['user:id,name,phone,location', 'books'])->latest()->get();
+        $orders = Order::with(['user:id,name,phone', 'books'])->latest()->get();
 
         return response()->json([
             'orders' => $orders,
@@ -187,7 +228,7 @@ class OrderController extends Controller
             ], 422);
         }
 
-        $order = DB::transaction(function () use ($validated, $id) {
+        $result = DB::transaction(function () use ($validated, $id) {
             $order = Order::with('books')->lockForUpdate()->find($id);
 
             if (!$order) {
@@ -196,41 +237,31 @@ class OrderController extends Controller
 
             $oldStatus = $order->borrowing_status;
             $newStatus = $validated['borrowing_status'] ?? $oldStatus;
+            $borrowingStatusChanged = $newStatus !== $oldStatus;
 
             $oldPaymentStatus = $order->payment_status;
             $newPaymentStatus = $validated['payment_status'] ?? $oldPaymentStatus;
+            $paymentStatusChanged = $newPaymentStatus !== $oldPaymentStatus;
 
-            if ($newStatus === $oldStatus && isset($validated['borrowing_status'])) {
-                throw ValidationException::withMessages([
-                    'borrowing_status' => 'Order already has this status.',
-                ]);
-            }
-
-            if ($oldStatus === 'preparing' && $newStatus === 'received') {
+            if ($borrowingStatusChanged && $oldStatus === 'preparing' && $newStatus === 'received') {
                 throw ValidationException::withMessages([
                     'borrowing_status' => 'Order must be sent before it can be received.',
                 ]);
             }
 
-            if ($oldStatus === 'sent' && $newStatus === 'preparing') {
+            if ($borrowingStatusChanged && $oldStatus === 'sent' && $newStatus === 'preparing') {
                 throw ValidationException::withMessages([
                     'borrowing_status' => 'Cannot revert order to preparing.',
                 ]);
             }
 
-            if ($oldStatus === 'received' && $newStatus !== 'received') {
+            if ($borrowingStatusChanged && $oldStatus === 'received') {
                 throw ValidationException::withMessages([
                     'borrowing_status' => 'Cannot change a received order.',
                 ]);
             }
 
-            if ($newPaymentStatus === $oldPaymentStatus && isset($validated['payment_status'])) {
-                throw ValidationException::withMessages([
-                    'payment_status' => 'Payment already has this status.',
-                ]);
-            }
-
-            if ($oldPaymentStatus === 'paid' && $newPaymentStatus === 'pending') {
+            if ($paymentStatusChanged && $oldPaymentStatus === 'paid' && $newPaymentStatus === 'pending') {
                 throw ValidationException::withMessages([
                     'payment_status' => 'Cannot revert payment to pending.',
                 ]);
@@ -256,18 +287,26 @@ class OrderController extends Controller
                 }
             }
 
-            $order->update($validated);
+            if ($borrowingStatusChanged || $paymentStatusChanged) {
+                $order->update($validated);
+            }
 
-            return $order->fresh(['user:id,name,phone,location', 'books']);
+            return [
+                'order' => $order->fresh(['user:id,name,phone', 'books']),
+                'borrowing_status_changed' => $borrowingStatusChanged,
+                'payment_status_changed' => $paymentStatusChanged,
+            ];
         });
 
-        if (!$order) {
+        if (!$result) {
             return response()->json([
                 'message' => 'Order not found!',
             ], 404);
         }
 
-        if($request->has('borrowing_status'))
+        $order = $result['order'];
+
+        if ($result['borrowing_status_changed'])
         {
             if($order->borrowing_status === 'sent')
             {
@@ -285,11 +324,6 @@ class OrderController extends Controller
                     data: $data
                 ));
 
-                NotificationJob::dispatch(
-                    $user->id,
-                    $title,
-                    $body,$data
-                );
             }
 
             if($order->borrowing_status === 'received')
@@ -308,15 +342,10 @@ class OrderController extends Controller
                     data: $data
                 ));
 
-                NotificationJob::dispatch(
-                    $user->id,
-                    $title,
-                    $body,$data
-                );
             }
         }
 
-        if($request->has('payment_status'))
+        if ($result['payment_status_changed'])
         {
             if($order->payment_status === 'paid')
             {
@@ -334,11 +363,6 @@ class OrderController extends Controller
                     data: $data
                 ));
 
-                NotificationJob::dispatch(
-                    $user->id,
-                    $title,
-                    $body,$data
-                );
             }
         }
         

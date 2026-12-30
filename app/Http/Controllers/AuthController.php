@@ -4,36 +4,65 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
+use App\Mail\EmailOtpMail;
 use App\Models\User;
+use App\Services\EmailOtpService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 
 class AuthController extends Controller
 {
+    public function __construct(private readonly EmailOtpService $otpService)
+    {
+    }
+
     public function register(RegisterRequest $request)
     {
-        $user=User::create([
-            'name' => $request->name,
-            'phone' => $request->phone,
-            'password' => Hash::make($request->password),
-            'location' => $request->location
-        ]);
+        $email = strtolower(trim($request->email));
 
-        $user->profile()->create([
-            'email' => $request->email
-        ]);
-        $user->cart()->create();
-        $user->wallet()->create([
-            'balance'    => 0,
-        ]);
+        $user = DB::transaction(function () use ($request, $email) {
+            $user = User::create([
+                'name' => $request->name,
+                'phone' => $request->phone,
+                'email' => $email,
+                'email_verified_at' => null,
+                'password' => Hash::make($request->password),
+            ]);
 
-        $token=$user->createToken('auth_token')->plainTextToken;
+            $user->profile()->create([
+                'email' => $email,
+            ]);
+            $user->cart()->create();
+            $user->wallet()->create([
+                'balance' => 0,
+            ]);
+
+            return $user;
+        });
+
+        $issued = $this->otpService->issue($user);
+
+        try {
+            Mail::to($email)->send(new EmailOtpMail($issued['otp']));
+        } catch (\Throwable) {
+            return response()->json([
+                'message' => 'Account created, but the verification email could not be sent.',
+                'status' => 'email_delivery_failed',
+                'email' => $email,
+                'resend_available' => true,
+            ], 201);
+        }
 
         return response()->json([
-            'message' => 'Account Registered Successfully',
-            'token' => $token
-        ], 200);
+            'message' => 'Registration successful. Verification OTP sent.',
+            'status' => 'otp_sent',
+            'email' => $email,
+            'expires_in_seconds' => $issued['expires_in_seconds'],
+            'resend_available_in_seconds' => $issued['resend_available_in_seconds'],
+        ], 201);
     }
 
     public function login(LoginRequest $request)
@@ -46,6 +75,17 @@ class AuthController extends Controller
         }
 
         $user=User::where('phone',$request->phone)->firstOrFail();
+
+        if ($user->email_verified_at === null) {
+            Auth::logout();
+
+            return response()->json([
+                'message' => 'Email verification is required.',
+                'status' => 'email_not_verified',
+                'email' => $user->email ?? $user->profile?->email,
+            ], 403);
+        }
+
         $token=$user->createToken('auth_token')->plainTextToken;
 
         return response()->json([

@@ -12,7 +12,7 @@ class DashboardController extends Controller
     {
         $books = Book::with('categories')->latest()->get();
         $categories = Category::orderBy('name')->get();
-        $preparingOrdersCount = 0; // replace once you have an orders model
+        $preparingOrdersCount = \App\Models\Order::where('borrowing_status', 'preparing')->count();
         return view('admin.dashboard', compact('books', 'categories', 'preparingOrdersCount'));
     }
 
@@ -21,5 +21,12 @@ class DashboardController extends Controller
         $categories = Category::orderBy('name')->get();
 
         return view('admin.add-book', compact('categories'));
+    }
+
+    public function editBook(int $id)
+    {
+        $book = Book::with('categories')->findOrFail($id);
+        $categories = Category::orderBy('name')->get();
+        return view('admin.edit-book', compact('book', 'categories'));
     }
 }
